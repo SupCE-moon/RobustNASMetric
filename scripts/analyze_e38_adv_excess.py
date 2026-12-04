@@ -44,13 +44,13 @@ def _partial_spearman(x: np.ndarray, y: np.ndarray, controls: list[np.ndarray]) 
 
 
 def summarise(frame: pd.DataFrame, epoch: int) -> list[dict[str, object]]:
-    target = frame[TARGET].to_numpy(dtype=float)
     rows: list[dict[str, object]] = []
     for variant in VARIANTS:
         block = frame[frame["variant"] == variant].sort_values("arch_id")
         if len(block) < 3:
             continue
         value = block["value"].to_numpy(dtype=float)
+        target = block[TARGET].to_numpy(dtype=float)
         # direction: larger excess means less robust, so flip the sign.
         rho, p_value = stats.spearmanr(value, target)
         tau, _ = stats.kendalltau(value, target)
