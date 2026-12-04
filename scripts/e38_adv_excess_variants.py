@@ -139,7 +139,7 @@ def main(argv=None) -> int:
                         "random_drift_mean": metrics["random_drift_mean"],
                         "parameter_count": item.metadata.get("parameter_count", ""),
                         "final_clean_accuracy": item.metadata.get("final_clean_accuracy", ""),
-                        "final_robust_accuracy": item.metadata.get("final_robust_accuracy", ""),
+                        "final_robust_accuracy": item.target_value,
                     }
                 )
         finally:
