@@ -84,6 +84,21 @@ def summarise(frame: pd.DataFrame, epoch: int) -> list[dict[str, object]]:
     return rows
 
 
+def report_controls(frame: pd.DataFrame, epoch: int) -> None:
+    first = frame[frame["variant"] == VARIANTS[0]]
+    target = first[TARGET].to_numpy(dtype=float)
+    params = first["parameter_count"].to_numpy(dtype=float)
+    clean = first["final_clean_accuracy"].to_numpy(dtype=float)
+    print(f"\n[control correlations] epoch={epoch}")
+    for label, column in (("parameter_count", params), ("final_clean_accuracy", clean)):
+        rho, p_value = stats.spearmanr(column, target)
+        print(f"  {label:<22} rho={rho:+.4f} p={p_value:.2e}")
+    rho, _ = stats.spearmanr(params, clean)
+    print(f"  params vs clean        rho={rho:+.4f}")
+    print(f"  partial(params|clean)  {_partial_spearman(params, target, [clean]):+.4f}")
+    print(f"  partial(clean|params)  {_partial_spearman(clean, target, [params]):+.4f}")
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("outputs/e38"))
@@ -98,6 +113,7 @@ def main(argv=None) -> int:
             continue
         frame = pd.read_csv(path)
         all_rows.extend(summarise(frame, epoch))
+        report_controls(frame, epoch)
 
     summary = pd.DataFrame(all_rows)
     args.output.parent.mkdir(parents=True, exist_ok=True)
