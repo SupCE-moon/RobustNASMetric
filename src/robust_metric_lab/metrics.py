@@ -747,21 +747,37 @@ def _perturbation_capacity_channelwise(clean: torch.Tensor, adv: torch.Tensor) -
 
 
 def _symmetric_eigvalsh_stable(matrix: torch.Tensor) -> torch.Tensor:
-    """Compute symmetric eigenvalues, retrying CUDA float32 failures in float64.
+    """Compute symmetric eigenvalues, retrying ill-conditioned matrices.
 
     Some large, rank-deficient feature covariances make CUDA's float32
     ``eigvalsh`` fail to converge even though every entry is finite.  Preserve
     the original fast path, then retry a failed decomposition after explicit
-    symmetrisation in float64.  Returning the original dtype keeps downstream
-    metric arithmetic unchanged.
+    symmetrisation in float64.  If float64 also fails (rank-deficient
+    covariance, e.g. dead ReLU channels), nudge the diagonal just enough to
+    make the decomposition unique.  Only when every attempt fails do we return
+    NaN, so a single bad architecture cannot abort the whole grid.  Returning
+    the original dtype keeps downstream metric arithmetic unchanged.
     """
     try:
         return torch.linalg.eigvalsh(matrix)
     except RuntimeError:
         if not matrix.is_floating_point() or matrix.dtype == torch.float64:
-            raise
-        symmetric = 0.5 * (matrix + matrix.transpose(-1, -2))
-        return torch.linalg.eigvalsh(symmetric.to(torch.float64)).to(matrix.dtype)
+            pass
+        else:
+            symmetric = 0.5 * (matrix + matrix.transpose(-1, -2))
+            working = symmetric.to(torch.float64)
+            try:
+                return torch.linalg.eigvalsh(working).to(matrix.dtype)
+            except RuntimeError:
+                pass
+            scale = working.diagonal(dim1=-2, dim2=-1).abs().amax(dim=-1, keepdim=True).clamp_min(1.0)
+            eye = torch.eye(working.shape[-1], dtype=working.dtype, device=working.device)
+            nudged = working + (1e-8 * scale).unsqueeze(-1) * eye
+            try:
+                return torch.linalg.eigvalsh(nudged).to(matrix.dtype)
+            except RuntimeError:
+                pass
+    return torch.full(matrix.shape[:-1], float("nan"), dtype=matrix.dtype, device=matrix.device)
 
 
 def _spectral_static_stats(

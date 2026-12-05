@@ -62,10 +62,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def load_rows(path: Path) -> dict[tuple[str, str], dict[str, object]]:
+    """Return the (arch_id, metric_name) pairs that already succeeded.
+
+    Failed rows are deliberately excluded so a retry re-attempts them instead
+    of silently keeping the failure.
+    """
     if not path.exists():
         return {}
     with path.open(newline="", encoding="utf-8") as handle:
-        return {(row["arch_id"], row["metric_name"]): row for row in csv.DictReader(handle)}
+        return {
+            (row["arch_id"], row["metric_name"]): row
+            for row in csv.DictReader(handle)
+            if row.get("status") == "ok"
+        }
 
 
 def main(argv: list[str] | None = None) -> int:
