@@ -63,6 +63,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("outputs/e38b/darts_e10_summary.csv"))
     parser.add_argument("--epoch", type=int, default=10)
+    parser.add_argument(
+        "--min-architectures",
+        type=int,
+        default=80,
+        help="Skip a metric whose finite pairwise sample falls below this count.",
+    )
     args = parser.parse_args(argv)
 
     metrics = pd.read_csv(args.metrics)
@@ -80,19 +86,20 @@ def main(argv: list[str] | None = None) -> int:
     rows = []
     for name in wide.columns:
         value = frame[name].to_numpy(dtype=float)
-        if not np.isfinite(value).all() or np.std(value) == 0:
+        mask = np.isfinite(value) & np.isfinite(target)
+        if mask.sum() < args.min_architectures or np.std(value[mask]) == 0:
             continue
-        rho, p_value = stats.spearmanr(value, target)
-        partial = _partial_spearman(value, target, [params, clean])
+        rho, p_value = stats.spearmanr(value[mask], target[mask])
+        partial = _partial_spearman(value[mask], target[mask], [params[mask], clean[mask]])
         flip = -1.0 if _direction(name) == "higher" else 1.0
         rows.append(
             {
                 "metric_name": name,
-                "n": len(frame),
+                "n": int(mask.sum()),
                 "rho": round(float(flip * rho), 4),
                 "p": float(f"{p_value:.2e}"),
                 "partial_rho": round(float(flip * partial), 4),
-                "mean": round(float(value.mean()), 6),
+                "mean": round(float(value[mask].mean()), 6),
             }
         )
 
