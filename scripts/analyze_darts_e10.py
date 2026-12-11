@@ -91,7 +91,12 @@ def main(argv: list[str] | None = None) -> int:
             continue
         rho, p_value = stats.spearmanr(value[mask], target[mask])
         partial = _partial_spearman(value[mask], target[mask], [params[mask], clean[mask]])
-        flip = -1.0 if _direction(name) == "higher" else 1.0
+        # higher-is-better metrics keep the raw rank correlation; lower-is-better
+        # metrics are negated so that a positive number always means "larger is
+        # more robust".  The historical darts_e0/e100 columns use this convention
+        # (e.g. trnas_consistency_phi e0 = +0.840, perturbation_capacity_delta
+        # e0 = +0.119).
+        flip = 1.0 if _direction(name) == "higher" else -1.0
         rows.append(
             {
                 "metric_name": name,
