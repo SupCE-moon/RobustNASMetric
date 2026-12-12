@@ -41,6 +41,7 @@ if str(SRC) not in sys.path:
 
 from robust_metric_lab import metrics as metrics_module  # noqa: E402
 from robust_metric_lab.adv_excess_batched import compute_adv_excess_batched  # noqa: E402
+from robust_metric_lab.darts_space import DartsCell  # noqa: E402
 from robust_metric_lab.metric_registry import METRIC_BY_NAME  # noqa: E402
 from robust_metric_lab.student_benchmark import (  # noqa: E402
     BenchmarkManifestItem,
@@ -56,12 +57,19 @@ FIELDS = ("arch_id", "cell", "metric_name", "value", "status", "error", "runtime
 
 
 class SingleCellRecorder:
-    """Drop-in replacement for ``ActivationRecorder`` that records one cell."""
+    """Drop-in replacement for ``ActivationRecorder`` that records one cell.
+
+    The cell final output alone would leave only one anchor, which makes every
+    layer-pair metric (flow correlation, consistency, FSP, E36 drift) and
+    adv_excess undefined.  Recording the two preprocess outputs and the four
+    intermediate node outputs gives six anchors inside the same cell, so the
+    full metric set stays computable while still describing only cell 0.
+    """
 
     def __init__(self, model: torch.nn.Module, activation_mode: str = "all_leaf"):
         self.model = model
         self.outputs: list[torch.Tensor] = []
-        self._handle = None
+        self._restore = None
         self._cell_index = int(getattr(model, "_probe_cell_index", 0))
 
     def _resolve_cells(self):
@@ -73,20 +81,31 @@ class SingleCellRecorder:
         raise AttributeError("no module with a .cells attribute found on the model")
 
     def __enter__(self) -> "SingleCellRecorder":
-        cell = self._resolve_cells()[self._cell_index]
-        self._handle = cell.register_forward_hook(
-            lambda _m, _i, out: (
-                self.outputs.append(out.detach())
-                if torch.is_tensor(out) and out.dim() == 4
-                else None
-            )
-        )
+        target = self._resolve_cells()[self._cell_index]
+        outputs = self.outputs
+        original = DartsCell.forward
+
+        def probing_forward(cell, s0, s1):
+            if cell is not target:
+                return original(cell, s0, s1)
+            states = [cell.preprocess0(s0), cell.preprocess1(s1)]
+            for node in range(cell._steps):
+                left = cell._ops[2 * node](states[cell._indices[2 * node]])
+                right = cell._ops[2 * node + 1](states[cell._indices[2 * node + 1]])
+                states.append(left + right)
+            for state in states:
+                if torch.is_tensor(state) and state.dim() == 4:
+                    outputs.append(state.detach())
+            return torch.cat([states[index] for index in cell._concat], dim=1)
+
+        DartsCell.forward = probing_forward
+        self._restore = lambda: setattr(DartsCell, "forward", original)
         return self
 
     def __exit__(self, *exc) -> bool:
-        if self._handle is not None:
-            self._handle.remove()
-            self._handle = None
+        if self._restore is not None:
+            self._restore()
+            self._restore = None
         return False
 
 
