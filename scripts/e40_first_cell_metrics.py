@@ -64,8 +64,16 @@ class SingleCellRecorder:
         self._handle = None
         self._cell_index = int(getattr(model, "_probe_cell_index", 0))
 
+    def _resolve_cells(self):
+        if hasattr(self.model, "cells"):
+            return self.model.cells
+        for module in self.model.modules():
+            if hasattr(module, "cells"):
+                return module.cells
+        raise AttributeError("no module with a .cells attribute found on the model")
+
     def __enter__(self) -> "SingleCellRecorder":
-        cell = self.model.cells[self._cell_index]
+        cell = self._resolve_cells()[self._cell_index]
         self._handle = cell.register_forward_hook(
             lambda _m, _i, out: (
                 self.outputs.append(out.detach())
