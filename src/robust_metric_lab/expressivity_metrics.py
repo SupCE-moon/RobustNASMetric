@@ -8,8 +8,8 @@ Implements the seven metrics described in the ECoM3 paper:
   in the input batch (sampling estimate of the number of linear regions).
 * ``ecom3_relu_logdet``: log determinant of the Hamming-distance kernel of
   the multi-dimensional binary codes (lower distance -> more distinct codes).
-* ``ecom3_jacob_cov``: Jacobian covariance score from per-sample input
-  gradients.
+* ``ecom3_jacob_cov``: Jacobian covariance score from per-sample output
+  gradients w.r.t. the input.
 * ``ecom3_fm_logdet``: log determinant of the cosine kernel of concatenated
   feature maps.
 * ``ecom3_gp_logdet``: log determinant of the cosine kernel of per-sample
@@ -161,11 +161,31 @@ def _relu_logdet(patterns: torch.Tensor) -> float:
     return _stable_logdet(_hamming_distance_matrix(patterns))
 
 
+def _stable_eigvalsh(matrix: torch.Tensor) -> torch.Tensor | None:
+    """Symmetric eigenvalues in float64 with a diagonal-jitter fallback.
+
+    Large, rank-deficient gradient kernels can make ``eigvalsh`` fail to
+    converge on CUDA.  Symmetrise in float64 and retry with a small relative
+    diagonal nudge before giving up.
+    """
+    working = 0.5 * (matrix + matrix.transpose(-1, -2)).to(torch.float64)
+    eye = torch.eye(working.shape[-1], dtype=torch.float64, device=working.device)
+    scale = float(working.diagonal(dim1=-2, dim2=-1).abs().amax().clamp_min(1.0))
+    for factor in (0.0, 1e-10, 1e-8, 1e-6, 1e-4):
+        candidate = working if factor == 0.0 else working + eye * (factor * scale)
+        try:
+            return torch.linalg.eigvalsh(candidate)
+        except RuntimeError:
+            continue
+    return None
+
+
 def _ntk_condition_number(parameter_gradients: torch.Tensor) -> float:
     values = parameter_gradients.to(torch.float64)
     kernel = values @ values.T
-    kernel = 0.5 * (kernel + kernel.T)
-    eigenvalues = torch.linalg.eigvalsh(kernel)
+    eigenvalues = _stable_eigvalsh(kernel)
+    if eigenvalues is None:
+        return float("nan")
     largest = float(eigenvalues[-1].clamp_min(0.0))
     smallest = float(eigenvalues[0].clamp_min(0.0))
     if largest <= 0:
@@ -182,8 +202,10 @@ def _jacob_cov(input_gradients: torch.Tensor, epsilon: float = 1e-6) -> float:
     norms = centered.norm(dim=1, keepdim=True).clamp_min(1e-12)
     unit = centered / norms
     kernel = unit @ unit.T
-    kernel = 0.5 * (kernel + kernel.T)
-    eigenvalues = torch.linalg.eigvalsh(kernel).clamp_min(0.0)
+    eigenvalues = _stable_eigvalsh(kernel)
+    if eigenvalues is None:
+        return float("nan")
+    eigenvalues = eigenvalues.clamp_min(0.0)
     shifted = eigenvalues + epsilon
     score = -(torch.log(shifted) + 1.0 / shifted).sum()
     return float(score)
@@ -194,7 +216,7 @@ def _per_sample_gradients(
     inputs: torch.Tensor,
     labels: torch.Tensor,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Return (parameter grads, input grads, concatenated conv-output grads)."""
+    """Return (parameter grads, output-w.r.t.-input grads, conv-output grads)."""
     parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
     if not parameters:
         raise ValueError("model has no trainable parameters")
@@ -222,7 +244,7 @@ def _per_sample_gradients(
             sample = inputs[index : index + 1].detach().clone().requires_grad_(True)
             logits = model(sample)
             loss = F.cross_entropy(logits, labels[index : index + 1])
-            loss.backward()
+            loss.backward(retain_graph=True)
 
             parameter_grad = torch.cat(
                 [
@@ -236,10 +258,12 @@ def _per_sample_gradients(
             )
             parameter_rows.append(parameter_grad)
 
-            if sample.grad is None:
-                input_rows.append(torch.zeros(sample.numel(), device=sample.device))
-            else:
-                input_rows.append(sample.grad.detach().flatten())
+            # Jacobian covariance uses w_i = d f(x_i) / d x_i of the network
+            # output, not the loss gradient used for parameter/feature grads.
+            output_grad = torch.autograd.grad(
+                logits.sum(), sample, retain_graph=False
+            )[0]
+            input_rows.append(output_grad.detach().flatten())
 
             feature_grad = torch.cat(
                 [
