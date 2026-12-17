@@ -1,56 +1,141 @@
-"""Compute the seven ECoM3 zero-cost expressivity metrics on DARTS checkpoints.
+"""Compute the seven ECoM3 zero-cost expressivity metrics on frozen student checkpoints.
 
-Usage::
+Supports all three spaces used by the shared benchmark:
+  * darts  (100 architectures, epochs 0/10/100)
+  * nb201  (64 architectures, epochs 0/5/10/25/50)
+  * rb40   (40 mature models, single setting rb40_mature)
+
+Output: one long-format CSV per setting in ``--output-dir`` named
+``<setting>_ecom3.csv`` with columns
+``setting, arch_id, epoch, metric_name, value, status, error, runtime_sec``.
+
+Example::
 
     export PYTHONPATH=/workspace/robust_metric_git/src
     python scripts/e41_ecom3_expressivity.py \
-        --manifest /workspace/robust_metric_lab_nas/shared_benchmarks/robust_metric_v1/manifests/darts100_architectures.csv \
-        --checkpoint-dir /workspace/robust_metric_lab_nas/shared_benchmarks/robust_metric_v1/checkpoints/darts100 \
-        --epoch 0 \
+        --benchmark nb201 \
+        --bundle-root /workspace/robust_metric_lab_nas/shared_benchmarks/robust_metric_v1 \
         --data-root /workspace/robust_metric_lab_nas/data/cifar10 \
-        --output outputs/e41/darts_e0_ecom3.csv
+        --output-dir outputs/e41
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
-import json
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
-
-import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
 
 from robust_metric_lab.expressivity_metrics import (  # noqa: E402
     ECOM3_METRIC_NAMES,
     compute_ecom3_metrics,
 )
-from robust_metric_lab.student_benchmark import BenchmarkManifestItem  # noqa: E402
+from robust_metric_lab.student_benchmark import (  # noqa: E402
+    BenchmarkManifestItem,
+    load_darts_items,
+    load_nb201_items,
+    load_rb40_items,
+    resolve_under_root,
+)
 from robust_metric_lab.student_runner import (  # noqa: E402
     _DefaultMetricComputer,
     load_cifar10_samples,
 )
 
-FIELDS = ("arch_id", "epoch", "metric_name", "value", "status", "error", "runtime_sec")
+FIELDS = (
+    "setting",
+    "arch_id",
+    "epoch",
+    "metric_name",
+    "value",
+    "status",
+    "error",
+    "runtime_sec",
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, required=True)
-    parser.add_argument("--checkpoint-dir", type=Path, required=True)
-    parser.add_argument("--epoch", type=int, required=True)
+    parser.add_argument("--benchmark", choices=("darts", "nb201", "rb40"), required=True)
+    parser.add_argument("--bundle-root", type=Path, required=True)
     parser.add_argument("--data-root", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--checkpoint-pattern", default="arch_{arch_id}_epoch_{epoch}_seed_0.pt")
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--epochs", type=int, nargs="+")
+    parser.add_argument(
+        "--e10-checkpoint-dir",
+        type=Path,
+        help="Checkpoint directory for the project-trained DARTS e10 checkpoints.",
+    )
     parser.add_argument("--limit", type=int)
     parser.add_argument("--device", default="cuda")
     return parser.parse_args(argv)
+
+
+def setting_label(benchmark: str, epoch: int | None) -> str:
+    if epoch is None:
+        return "rb40_mature"
+    return f"{benchmark}_e{epoch}"
+
+
+def build_items(args: argparse.Namespace) -> list[BenchmarkManifestItem]:
+    root = args.bundle_root.resolve()
+    if args.benchmark == "darts":
+        manifest = resolve_under_root(root, "manifests/darts100_architectures.csv")
+        items = load_darts_items(manifest, root)
+        epochs = list(args.epochs) if args.epochs else [0, 10, 100]
+        base = [item for item in items if item.checkpoint_epoch == 0]
+        selected: list[BenchmarkManifestItem] = []
+        for epoch in epochs:
+            if epoch == 0:
+                selected.extend(item for item in items if item.checkpoint_epoch == 0)
+            elif epoch == 100:
+                selected.extend(item for item in items if item.checkpoint_epoch == 100)
+            elif epoch == 10:
+                if args.e10_checkpoint_dir is None:
+                    raise ValueError("--e10-checkpoint-dir is required for DARTS e10")
+                selected.extend(
+                    replace(
+                        item,
+                        checkpoint_epoch=10,
+                        checkpoint_path=args.e10_checkpoint_dir
+                        / f"arch_{item.model_or_arch_id}_epoch_10_seed_0.pt",
+                    )
+                    for item in base
+                )
+            else:
+                raise ValueError(f"unsupported DARTS epoch: {epoch}")
+        return selected
+    if args.benchmark == "nb201":
+        manifest = resolve_under_root(root, "manifests/nb201_64_architectures.csv")
+        items = load_nb201_items(manifest, root)
+        epochs = set(args.epochs) if args.epochs else {0, 5, 10, 25, 50}
+        return [item for item in items if item.checkpoint_epoch in epochs]
+    manifest = resolve_under_root(root, "manifests/rb40_models.csv")
+    return load_rb40_items(manifest, root)
+
+
+def make_loader(args: argparse.Namespace):
+    if args.benchmark == "darts":
+        from evaluate_darts100_student import make_model_loader
+
+        return make_model_loader(args.device)
+    if args.benchmark == "nb201":
+        from evaluate_nb201_student import make_model_loader
+
+        return make_model_loader(args.device)
+    from evaluate_rb40_student import make_model_loader
+
+    return make_model_loader(args.bundle_root.resolve(), args.device)
 
 
 def load_rows(path: Path) -> dict[tuple[str, str], dict[str, object]]:
@@ -66,70 +151,64 @@ def load_rows(path: Path) -> dict[tuple[str, str], dict[str, object]]:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    from evaluate_darts100_student import make_model_loader
-
-    frame = pd.read_csv(args.manifest, encoding="utf-8-sig")
+    items = build_items(args)
     if args.limit is not None:
-        frame = frame.head(args.limit)
+        items = items[: args.limit]
+    if not items:
+        raise ValueError("no manifest items selected")
+
     samples = load_cifar10_samples(args.data_root, args.device)
     computer = _DefaultMetricComputer(samples)
     clean, labels = computer._inputs()
-    loader = make_model_loader(args.device)
+    loader = make_loader(args)
 
-    done = load_rows(args.output)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    write_header = not args.output.exists()
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    by_setting: dict[str, list[BenchmarkManifestItem]] = {}
+    for item in items:
+        by_setting.setdefault(setting_label(args.benchmark, item.checkpoint_epoch), []).append(item)
 
-    with args.output.open("a", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(FIELDS))
-        if write_header:
-            writer.writeheader()
-        for position, row in enumerate(frame.itertuples(index=False), start=1):
-            arch_id = str(int(row.arch_id))
-            pending = [n for n in ECOM3_METRIC_NAMES if (arch_id, n) not in done]
-            if not pending:
-                continue
-            checkpoint = args.checkpoint_dir / args.checkpoint_pattern.format(
-                arch_id=arch_id, epoch=args.epoch
-            )
-            item = BenchmarkManifestItem(
-                benchmark="darts",
-                model_or_arch_id=arch_id,
-                checkpoint_epoch=args.epoch,
-                checkpoint_path=checkpoint,
-                target_value=float(row.final_robust_accuracy),
-                metadata={
-                    "genotype": json.loads(row.genotype_json),
-                    "signature": row.signature,
-                    "parameter_count": int(row.parameter_count),
-                    "final_clean_accuracy": float(row.final_clean_accuracy),
-                },
-            )
-            model = loader(item)
-            model.eval()
-            started = time.monotonic()
-            status, error = "ok", ""
-            values: dict[str, float] = {}
-            try:
-                values = compute_ecom3_metrics(model, clean, labels).to_metric_map()
-            except Exception as exc:  # noqa: BLE001 - recorded per architecture
-                status, error = "failed", f"{type(exc).__name__}: {exc}"
-            elapsed = round(time.monotonic() - started, 3)
-            for name in pending:
-                writer.writerow(
-                    {
-                        "arch_id": arch_id,
-                        "epoch": args.epoch,
-                        "metric_name": name,
-                        "value": values.get(name, "") if status == "ok" else "",
-                        "status": status,
-                        "error": error,
-                        "runtime_sec": elapsed,
-                    }
+    for setting, setting_items in sorted(by_setting.items()):
+        output = args.output_dir / f"{setting}_ecom3.csv"
+        done = load_rows(output)
+        write_header = not output.exists()
+        with output.open("a", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(FIELDS))
+            if write_header:
+                writer.writeheader()
+            for position, item in enumerate(setting_items, start=1):
+                arch_id = item.model_or_arch_id
+                pending = [n for n in ECOM3_METRIC_NAMES if (arch_id, n) not in done]
+                if not pending:
+                    continue
+                model = loader(item)
+                model.eval()
+                started = time.monotonic()
+                status, error = "ok", ""
+                values: dict[str, float] = {}
+                try:
+                    values = compute_ecom3_metrics(model, clean, labels).to_metric_map()
+                except Exception as exc:  # noqa: BLE001 - recorded per architecture
+                    status, error = "failed", f"{type(exc).__name__}: {exc}"
+                elapsed = round(time.monotonic() - started, 3)
+                for name in pending:
+                    writer.writerow(
+                        {
+                            "setting": setting,
+                            "arch_id": arch_id,
+                            "epoch": "" if item.checkpoint_epoch is None else item.checkpoint_epoch,
+                            "metric_name": name,
+                            "value": values.get(name, "") if status == "ok" else "",
+                            "status": status,
+                            "error": error,
+                            "runtime_sec": elapsed,
+                        }
+                    )
+                handle.flush()
+                print(
+                    f"[{setting} {position}/{len(setting_items)}] arch={arch_id} pending={len(pending)}",
+                    flush=True,
                 )
-            handle.flush()
-            print(f"[{position}/{len(frame)}] arch={arch_id} pending={len(pending)}", flush=True)
-    print(f"wrote {args.output}")
+        print(f"wrote {output}")
     return 0
 
 
