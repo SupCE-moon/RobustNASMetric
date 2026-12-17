@@ -76,6 +76,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=Path,
         help="Checkpoint directory for the project-trained DARTS e10 checkpoints.",
     )
+    parser.add_argument("--nb201-library-root", type=Path)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--device", default="cuda")
     return parser.parse_args(argv)
@@ -130,8 +131,26 @@ def make_loader(args: argparse.Namespace):
 
         return make_model_loader(args.device)
     if args.benchmark == "nb201":
-        from evaluate_nb201_student import make_model_loader
+        import functools
 
+        from evaluate_nb201_student import build_nb201_model, make_model_loader
+
+        library_root = args.nb201_library_root
+        if library_root is None:
+            candidate = (
+                args.bundle_root.resolve().parent
+                / "third_party"
+                / "nasrobbench201"
+                / "libnas"
+                / "lib"
+            )
+            if candidate.is_dir():
+                library_root = candidate
+        if library_root is not None:
+            return make_model_loader(
+                args.device,
+                build_model_fn=functools.partial(build_nb201_model, library_root=library_root),
+            )
         return make_model_loader(args.device)
     from evaluate_rb40_student import make_model_loader
 
