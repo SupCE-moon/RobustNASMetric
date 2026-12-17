@@ -55,7 +55,11 @@ def spearman_against(frame: pd.DataFrame, target: pd.Series, label: str) -> pd.D
         valid = series.notna() & target.reindex(series.index).notna()
         if int(valid.sum()) < 3:
             continue
-        rho, p = spearmanr(series[valid], target.reindex(series.index)[valid])
+        reference = target.reindex(series.index)[valid]
+        if series[valid].nunique() < 2 or reference.nunique() < 2:
+            rho, p = float("nan"), float("nan")
+        else:
+            rho, p = spearmanr(series[valid], reference)
         direction = DIRECTIONS.get(metric, 1.0)
         rows.append(
             {
@@ -82,11 +86,40 @@ def trnas_correlation(ecom3: pd.DataFrame, existing: pd.DataFrame) -> pd.DataFra
             valid = series.notna() & trnas.reindex(series.index).notna()
             if int(valid.sum()) < 3:
                 continue
-            rho, p = spearmanr(series[valid], trnas.reindex(series.index)[valid])
+            reference = trnas.reindex(series.index)[valid]
+            if series[valid].nunique() < 2 or reference.nunique() < 2:
+                rho, p = float("nan"), float("nan")
+            else:
+                rho, p = spearmanr(series[valid], reference)
             rows.append(
                 {
                     "metric_name": metric,
                     "trnas_metric": name,
+                    "n": int(valid.sum()),
+                    "rho": float(rho),
+                    "p": float(p),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def epoch_stability(pivots: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    rows = []
+    for left, right in (("e0", "e10"), ("e10", "e100"), ("e0", "e100")):
+        a, b = pivots[left], pivots[right]
+        for metric in sorted(set(a.columns) & set(b.columns)):
+            x = a[metric]
+            y = b[metric].reindex(x.index)
+            valid = x.notna() & y.notna()
+            if int(valid.sum()) < 3 or x[valid].nunique() < 2 or y[valid].nunique() < 2:
+                rho, p = float("nan"), float("nan")
+            else:
+                rho, p = spearmanr(x[valid], y[valid])
+            rows.append(
+                {
+                    "left": left,
+                    "right": right,
+                    "metric_name": metric,
                     "n": int(valid.sum()),
                     "rho": float(rho),
                     "p": float(p),
@@ -132,6 +165,11 @@ def main(argv: list[str] | None = None) -> int:
     trnas.to_csv(args.out_dir / "e41_vs_trnas_e10.csv", index=False)
     print("=== e10 ECoM3 vs TRNAS ===")
     print(trnas.to_string(index=False))
+
+    stability = epoch_stability(pivots)
+    stability.to_csv(args.out_dir / "e41_epoch_stability.csv", index=False)
+    print("=== ECoM3 rank stability across epochs ===")
+    print(stability.to_string(index=False))
     return 0
 
 
