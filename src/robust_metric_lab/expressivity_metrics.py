@@ -78,51 +78,57 @@ def _forward_outputs(
     model: nn.Module,
     inputs: torch.Tensor,
     predicate: Callable[[nn.Module, torch.Tensor], bool],
-) -> list[torch.Tensor]:
-    """Run one forward pass and return the selected module outputs."""
-    outputs: list[torch.Tensor] = []
+    batch_size: int = 8,
+) -> torch.Tensor:
+    """Run batched forward passes and return selected module outputs on CPU."""
     handles: list[torch.utils.hooks.RemovableHandle] = []
+    captured: list[torch.Tensor] = []
 
     def make_hook(module: nn.Module):
         def hook(_module, _inputs, output):
             if torch.is_tensor(output) and predicate(module, output):
-                outputs.append(output.detach())
+                captured.append(output.detach().to("cpu"))
 
         return hook
 
     for module in model.modules():
         handles.append(module.register_forward_hook(make_hook(module)))
+    batches: list[torch.Tensor] = []
     try:
         model.eval()
         with torch.no_grad():
-            model(inputs)
+            for start in range(0, int(inputs.shape[0]), batch_size):
+                captured.clear()
+                model(inputs[start : start + batch_size])
+                if captured:
+                    batches.append(
+                        torch.cat([output.flatten(1) for output in captured], dim=1)
+                    )
     finally:
         for handle in handles:
             handle.remove()
-    return outputs
+    if not batches:
+        return torch.empty((int(inputs.shape[0]), 0))
+    return torch.cat(batches, dim=0)
 
 
 def _relu_patterns(model: nn.Module, inputs: torch.Tensor) -> torch.Tensor:
-    outputs = _forward_outputs(
+    activations = _forward_outputs(
         model,
         inputs,
         lambda module, output: isinstance(module, nn.ReLU) and output.ndim >= 2,
     )
-    if not outputs:
+    if activations.shape[1] == 0:
         return torch.zeros((inputs.shape[0], 0), dtype=torch.uint8)
-    activations = torch.cat([output.flatten(1) for output in outputs], dim=1)
     return (activations > 0).to(torch.uint8)
 
 
 def _conv_feature_map(model: nn.Module, inputs: torch.Tensor) -> torch.Tensor:
-    outputs = _forward_outputs(
+    return _forward_outputs(
         model,
         inputs,
         lambda module, output: isinstance(module, nn.Conv2d) and output.ndim == 4,
     )
-    if not outputs:
-        return torch.empty((inputs.shape[0], 0))
-    return torch.cat([output.flatten(1) for output in outputs], dim=1)
 
 
 def _hamming_distance_matrix(patterns: torch.Tensor) -> torch.Tensor:
@@ -324,7 +330,7 @@ def _per_sample_gradients(
             output_grad = torch.autograd.grad(
                 logits.sum(), sample, retain_graph=False
             )[0]
-            input_rows.append(output_grad.detach().flatten())
+            input_rows.append(output_grad.detach().flatten().to("cpu", copy=True))
 
             feature_grad = torch.cat(
                 [
@@ -336,7 +342,8 @@ def _per_sample_gradients(
                     for tensor in captured
                 ]
             ) if captured else torch.zeros(0, device=inputs.device)
-            feature_rows.append(feature_grad)
+            feature_rows.append(feature_grad.detach().to("cpu", copy=True))
+            captured.clear()
     finally:
         for handle in handles:
             handle.remove()

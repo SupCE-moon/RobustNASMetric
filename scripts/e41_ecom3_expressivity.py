@@ -200,12 +200,15 @@ def main(argv: list[str] | None = None) -> int:
                 started = time.monotonic()
                 status, error = "ok", ""
                 values: dict[str, float] = {}
+                model = None
                 try:
                     model = loader(item)
                     model.eval()
                     values = compute_ecom3_metrics(model, clean, labels).to_metric_map()
                 except Exception as exc:  # noqa: BLE001 - recorded per architecture
                     status, error = "failed", f"{type(exc).__name__}: {exc}"
+                finally:
+                    model = None
                     if torch.cuda.is_available():
                         torch.cuda.empty_cache()
                 elapsed = round(time.monotonic() - started, 3)
