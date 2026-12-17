@@ -25,9 +25,13 @@ parameters (all gradients are only used for the metrics).
 from __future__ import annotations
 
 import math
+import os
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable, Iterable
 
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -199,10 +203,21 @@ def _ntk_condition_number(parameter_gradients: torch.Tensor) -> float:
     return _condition_number_from_kernel(values @ values.T)
 
 
-def _parameter_gram(parameter_gradients: torch.Tensor, chunk_size: int = 2_000_000) -> torch.Tensor:
-    """Chunked Gram matrix for (n, P) per-sample gradients stored on CPU."""
+def _parameter_gram(
+    parameter_gradients: torch.Tensor | np.ndarray,
+    chunk_size: int = 2_000_000,
+) -> torch.Tensor:
+    """Chunked Gram matrix for (n, P) per-sample gradients on CPU or disk memmap."""
     rows = parameter_gradients
     n, width = rows.shape
+    if isinstance(rows, np.ndarray):
+        gram = torch.zeros((n, n), dtype=torch.float64)
+        for start in range(0, width, chunk_size):
+            block = torch.from_numpy(
+                np.array(rows[:, start : start + chunk_size], dtype=np.float64)
+            )
+            gram += block @ block.T
+        return gram
     gram = torch.zeros((n, n), dtype=torch.float64, device=rows.device)
     for start in range(0, width, chunk_size):
         block = rows[:, start : start + chunk_size].to(torch.float64)
@@ -238,8 +253,14 @@ def _per_sample_gradients(
     inputs: torch.Tensor,
     labels: torch.Tensor,
     cpu_parameter_grads: bool = False,
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Return (parameter grads, output-w.r.t.-input grads, conv-output grads)."""
+    parameter_disk_path: str | None = None,
+) -> tuple[torch.Tensor | np.ndarray, torch.Tensor, torch.Tensor]:
+    """Return (parameter grads, output-w.r.t.-input grads, conv-output grads).
+
+    The parameter-gradient matrix can be staged on CPU memory (preallocated,
+    no ``torch.stack`` doubling) or on a disk ``numpy.memmap`` for very large
+    RB40 models.
+    """
     parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
     if not parameters:
         raise ValueError("model has no trainable parameters")
@@ -256,12 +277,24 @@ def _per_sample_gradients(
         if isinstance(module, nn.Conv2d):
             handles.append(module.register_forward_hook(hook))
 
+    num_samples = int(inputs.shape[0])
+    width = sum(int(parameter.numel()) for parameter in parameters)
+    parameter_memmap = None
+    parameter_matrix: torch.Tensor | None = None
+    if parameter_disk_path is not None:
+        parameter_memmap = np.memmap(
+            parameter_disk_path, dtype=np.float32, mode="w+", shape=(num_samples, width)
+        )
+    elif cpu_parameter_grads:
+        parameter_matrix = torch.empty(
+            (num_samples, width), dtype=torch.float32, device="cpu"
+        )
     parameter_rows: list[torch.Tensor] = []
     input_rows: list[torch.Tensor] = []
     feature_rows: list[torch.Tensor] = []
     model.eval()
     try:
-        for index in range(inputs.shape[0]):
+        for index in range(num_samples):
             captured.clear()
             model.zero_grad(set_to_none=True)
             sample = inputs[index : index + 1].detach().clone().requires_grad_(True)
@@ -279,8 +312,10 @@ def _per_sample_gradients(
                     for parameter in parameters
                 ]
             )
-            if cpu_parameter_grads:
-                parameter_rows.append(parameter_grad.detach().to("cpu", copy=True))
+            if parameter_memmap is not None:
+                parameter_memmap[index] = parameter_grad.detach().to("cpu").numpy()
+            elif parameter_matrix is not None:
+                parameter_matrix[index].copy_(parameter_grad.detach())
             else:
                 parameter_rows.append(parameter_grad)
 
@@ -306,10 +341,16 @@ def _per_sample_gradients(
         for handle in handles:
             handle.remove()
 
-    parameter_matrix = torch.stack(parameter_rows, dim=0)
+    if parameter_memmap is not None:
+        parameter_memmap.flush()
+        parameter_result: torch.Tensor | np.ndarray = parameter_memmap
+    elif parameter_matrix is not None:
+        parameter_result = parameter_matrix
+    else:
+        parameter_result = torch.stack(parameter_rows, dim=0)
     input_matrix = torch.stack(input_rows, dim=0)
     feature_matrix = torch.stack(feature_rows, dim=0)
-    return parameter_matrix, input_matrix, feature_matrix
+    return parameter_result, input_matrix, feature_matrix
 
 
 def compute_ecom3_metrics(
@@ -325,38 +366,57 @@ def compute_ecom3_metrics(
         parameter.numel() for parameter in model.parameters() if parameter.requires_grad
     )
     use_cpu_parameter_grads = parameter_count * int(inputs.shape[0]) > 50_000_000
-    parameter_grads, input_grads, feature_grads = _per_sample_gradients(
-        model, inputs, labels, cpu_parameter_grads=use_cpu_parameter_grads
-    )
-
-    if patterns.shape[1] == 0:
-        lr_count = float("nan")
-    else:
-        lr_count = float(torch.unique(patterns, dim=0).shape[0])
-    relu_logdet = _relu_logdet(patterns)
-    fm_logdet = _cosine_logdet(feature_map)
-    gf_logdet = _cosine_logdet(feature_grads)
+    disk_path: str | None = None
     if use_cpu_parameter_grads:
-        gram = _parameter_gram(parameter_grads)
-        gp_logdet = _cosine_logdet_from_gram(gram)
-        ntk_cond = _condition_number_from_kernel(gram)
-    else:
-        gp_logdet = _cosine_logdet(parameter_grads)
-        ntk_cond = _ntk_condition_number(parameter_grads)
-    jacob_cov = _jacob_cov(input_grads)
+        parameter_bytes = parameter_count * int(inputs.shape[0]) * 4
+        if parameter_bytes > 40 * 1024**3:
+            fd, disk_path = tempfile.mkstemp(
+                prefix="ecom3_param_grads_", suffix=".bin", dir=os.environ.get("ECOM3_DISK_DIR", "/tmp")
+            )
+            os.close(fd)
+    try:
+        parameter_grads, input_grads, feature_grads = _per_sample_gradients(
+            model,
+            inputs,
+            labels,
+            cpu_parameter_grads=use_cpu_parameter_grads and disk_path is None,
+            parameter_disk_path=disk_path,
+        )
 
-    value = Ecom3MetricResult(
-        ntk_cond=ntk_cond,
-        lr_count=lr_count,
-        relu_logdet=relu_logdet,
-        jacob_cov=jacob_cov,
-        fm_logdet=fm_logdet,
-        gp_logdet=gp_logdet,
-        gf_logdet=gf_logdet,
-        num_samples=int(inputs.shape[0]),
-        num_relu_units=int(patterns.shape[1]),
-        num_feature_maps=int(feature_map.shape[1]),
-        num_conv_outputs=int(feature_grads.shape[1]),
-    )
-    del parameter_grads, input_grads, feature_grads
-    return value
+        if patterns.shape[1] == 0:
+            lr_count = float("nan")
+        else:
+            lr_count = float(torch.unique(patterns, dim=0).shape[0])
+        relu_logdet = _relu_logdet(patterns)
+        fm_logdet = _cosine_logdet(feature_map)
+        gf_logdet = _cosine_logdet(feature_grads)
+        if use_cpu_parameter_grads:
+            gram = _parameter_gram(parameter_grads)
+            gp_logdet = _cosine_logdet_from_gram(gram)
+            ntk_cond = _condition_number_from_kernel(gram)
+        else:
+            gp_logdet = _cosine_logdet(parameter_grads)
+            ntk_cond = _ntk_condition_number(parameter_grads)
+        jacob_cov = _jacob_cov(input_grads)
+
+        value = Ecom3MetricResult(
+            ntk_cond=ntk_cond,
+            lr_count=lr_count,
+            relu_logdet=relu_logdet,
+            jacob_cov=jacob_cov,
+            fm_logdet=fm_logdet,
+            gp_logdet=gp_logdet,
+            gf_logdet=gf_logdet,
+            num_samples=int(inputs.shape[0]),
+            num_relu_units=int(patterns.shape[1]),
+            num_feature_maps=int(feature_map.shape[1]),
+            num_conv_outputs=int(feature_grads.shape[1]),
+        )
+        del parameter_grads, input_grads, feature_grads
+        return value
+    finally:
+        if disk_path is not None:
+            try:
+                os.unlink(disk_path)
+            except FileNotFoundError:
+                pass
