@@ -1,0 +1,8 @@
+arch_id,epoch,metric_name,value,status,error,runtime_sec
+0,0,ecom3_ntk_cond,114796.1470495833,ok,,1.836
+0,0,ecom3_lr_count,64.0,ok,,1.836
+0,0,ecom3_relu_logdet,812.843744134208,ok,,1.836
+0,0,ecom3_jacob_cov,-1000050.2680984779,ok,,1.836
+0,0,ecom3_fm_logdet,-49.65309897744467,ok,,1.836
+0,0,ecom3_gp_logdet,-394.87894972997657,ok,,1.836
+0,0,ecom3_gf_logdet,-60.53536601127817,ok,,1.836
