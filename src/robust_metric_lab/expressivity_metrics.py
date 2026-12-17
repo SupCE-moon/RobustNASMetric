@@ -329,7 +329,10 @@ def compute_ecom3_metrics(
         model, inputs, labels, cpu_parameter_grads=use_cpu_parameter_grads
     )
 
-    lr_count = float(torch.unique(patterns, dim=0).shape[0])
+    if patterns.shape[1] == 0:
+        lr_count = float("nan")
+    else:
+        lr_count = float(torch.unique(patterns, dim=0).shape[0])
     relu_logdet = _relu_logdet(patterns)
     fm_logdet = _cosine_logdet(feature_map)
     gf_logdet = _cosine_logdet(feature_grads)

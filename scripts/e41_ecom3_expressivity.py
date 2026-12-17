@@ -28,6 +28,8 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+import torch
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
@@ -195,15 +197,17 @@ def main(argv: list[str] | None = None) -> int:
                 pending = [n for n in ECOM3_METRIC_NAMES if (arch_id, n) not in done]
                 if not pending:
                     continue
-                model = loader(item)
-                model.eval()
                 started = time.monotonic()
                 status, error = "ok", ""
                 values: dict[str, float] = {}
                 try:
+                    model = loader(item)
+                    model.eval()
                     values = compute_ecom3_metrics(model, clean, labels).to_metric_map()
                 except Exception as exc:  # noqa: BLE001 - recorded per architecture
                     status, error = "failed", f"{type(exc).__name__}: {exc}"
+                    if torch.cuda.is_available():
+                        torch.cuda.empty_cache()
                 elapsed = round(time.monotonic() - started, 3)
                 for name in pending:
                     writer.writerow(
