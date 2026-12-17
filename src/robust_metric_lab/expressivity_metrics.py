@@ -180,9 +180,7 @@ def _stable_eigvalsh(matrix: torch.Tensor) -> torch.Tensor | None:
     return None
 
 
-def _ntk_condition_number(parameter_gradients: torch.Tensor) -> float:
-    values = parameter_gradients.to(torch.float64)
-    kernel = values @ values.T
+def _condition_number_from_kernel(kernel: torch.Tensor) -> float:
     eigenvalues = _stable_eigvalsh(kernel)
     if eigenvalues is None:
         return float("nan")
@@ -194,6 +192,30 @@ def _ntk_condition_number(parameter_gradients: torch.Tensor) -> float:
     # clamp so the value stays finite and usable in rankings.
     floor = max(1e-12 * largest, 1e-30)
     return largest / max(smallest, floor)
+
+
+def _ntk_condition_number(parameter_gradients: torch.Tensor) -> float:
+    values = parameter_gradients.to(torch.float64)
+    return _condition_number_from_kernel(values @ values.T)
+
+
+def _parameter_gram(parameter_gradients: torch.Tensor, chunk_size: int = 2_000_000) -> torch.Tensor:
+    """Chunked Gram matrix for (n, P) per-sample gradients stored on CPU."""
+    rows = parameter_gradients
+    n, width = rows.shape
+    gram = torch.zeros((n, n), dtype=torch.float64, device=rows.device)
+    for start in range(0, width, chunk_size):
+        block = rows[:, start : start + chunk_size].to(torch.float64)
+        gram += block @ block.T
+    return gram
+
+
+def _cosine_logdet_from_gram(gram: torch.Tensor) -> float:
+    diagonal = gram.diagonal().clamp_min(0.0)
+    norms = diagonal.sqrt().clamp_min(1e-12)
+    kernel = gram / (norms[:, None] * norms[None, :])
+    kernel = 0.5 * (kernel + kernel.T)
+    return _stable_logdet(kernel)
 
 
 def _jacob_cov(input_gradients: torch.Tensor, epsilon: float = 1e-6) -> float:
@@ -215,6 +237,7 @@ def _per_sample_gradients(
     model: nn.Module,
     inputs: torch.Tensor,
     labels: torch.Tensor,
+    cpu_parameter_grads: bool = False,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Return (parameter grads, output-w.r.t.-input grads, conv-output grads)."""
     parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
@@ -256,7 +279,10 @@ def _per_sample_gradients(
                     for parameter in parameters
                 ]
             )
-            parameter_rows.append(parameter_grad)
+            if cpu_parameter_grads:
+                parameter_rows.append(parameter_grad.detach().to("cpu", copy=True))
+            else:
+                parameter_rows.append(parameter_grad)
 
             # Jacobian covariance uses w_i = d f(x_i) / d x_i of the network
             # output, not the loss gradient used for parameter/feature grads.
@@ -295,16 +321,25 @@ def compute_ecom3_metrics(
     model.eval()
     patterns = _relu_patterns(model, inputs)
     feature_map = _conv_feature_map(model, inputs)
+    parameter_count = sum(
+        parameter.numel() for parameter in model.parameters() if parameter.requires_grad
+    )
+    use_cpu_parameter_grads = parameter_count * int(inputs.shape[0]) > 50_000_000
     parameter_grads, input_grads, feature_grads = _per_sample_gradients(
-        model, inputs, labels
+        model, inputs, labels, cpu_parameter_grads=use_cpu_parameter_grads
     )
 
     lr_count = float(torch.unique(patterns, dim=0).shape[0])
     relu_logdet = _relu_logdet(patterns)
     fm_logdet = _cosine_logdet(feature_map)
-    gp_logdet = _cosine_logdet(parameter_grads)
     gf_logdet = _cosine_logdet(feature_grads)
-    ntk_cond = _ntk_condition_number(parameter_grads)
+    if use_cpu_parameter_grads:
+        gram = _parameter_gram(parameter_grads)
+        gp_logdet = _cosine_logdet_from_gram(gram)
+        ntk_cond = _condition_number_from_kernel(gram)
+    else:
+        gp_logdet = _cosine_logdet(parameter_grads)
+        ntk_cond = _ntk_condition_number(parameter_grads)
     jacob_cov = _jacob_cov(input_grads)
 
     value = Ecom3MetricResult(
