@@ -137,15 +137,11 @@ def make_loader(args: argparse.Namespace):
 
         library_root = args.nb201_library_root
         if library_root is None:
-            candidate = (
-                args.bundle_root.resolve().parent
-                / "third_party"
-                / "nasrobbench201"
-                / "libnas"
-                / "lib"
-            )
-            if candidate.is_dir():
-                library_root = candidate
+            for ancestor in (args.bundle_root.resolve(), *args.bundle_root.resolve().parents):
+                candidate = ancestor / "third_party" / "nasrobbench201" / "libnas" / "lib"
+                if candidate.is_dir():
+                    library_root = candidate
+                    break
         if library_root is not None:
             return make_model_loader(
                 args.device,
