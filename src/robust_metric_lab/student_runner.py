@@ -323,6 +323,7 @@ class _DefaultMetricComputer:
         self._feature: Mapping[str, object] | None = None
         self._geometry: Mapping[str, object] | None = None
         self._trnas: Mapping[str, object] | None = None
+        self._ecom3: Mapping[str, object] | None = None
 
     def _inputs(self):
         if isinstance(self.samples, Mapping):
@@ -399,6 +400,18 @@ class _DefaultMetricComputer:
             if metric not in self._trnas:
                 raise NotImplementedError(f"registered metric has no TRNAS dispatch: {metric}")
             return float(self._trnas[metric])
+
+        if metric.startswith("ecom3_"):
+            if self._ecom3 is None:
+                from .expressivity_metrics import compute_ecom3_metrics
+
+                clean, labels = self._inputs()
+                self._ecom3 = compute_ecom3_metrics(model, clean, labels).to_metric_map()
+            if metric not in self._ecom3:
+                raise NotImplementedError(
+                    f"registered metric has no ECoM3 dispatch: {metric}"
+                )
+            return float(self._ecom3[metric])
 
         from .metrics import GEOMETRY_METRIC_FIELDS
 

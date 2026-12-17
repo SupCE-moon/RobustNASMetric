@@ -129,6 +129,14 @@ METRIC_SPECS = [
     MetricSpec("feature_measure_multiview_max_delta", "lower", "Ours E37 preregistered", "Ours"),
     MetricSpec("feature_measure_multiview_rms_delta", "lower", "Ours E37 preregistered", "Ours"),
     MetricSpec("feature_adv_excess_centered_unit_l2", "lower", "Ours preregistered adversarial-excess feature drift", "Ours"),
+    # ECoM3 zero-cost expressivity / trainability proxies (Zhang et al., 2025)
+    MetricSpec("ecom3_ntk_cond", "lower", "ECoM3 NTK condition number", "ECoM3"),
+    MetricSpec("ecom3_lr_count", "higher", "ECoM3 linear region count (sampled)", "ECoM3"),
+    MetricSpec("ecom3_relu_logdet", "higher", "ECoM3 ReLU Hamming-kernel logdet", "ECoM3"),
+    MetricSpec("ecom3_jacob_cov", "higher", "ECoM3 Jacobian covariance score", "ECoM3"),
+    MetricSpec("ecom3_fm_logdet", "higher", "ECoM3 feature-map cosine-kernel logdet", "ECoM3"),
+    MetricSpec("ecom3_gp_logdet", "higher", "ECoM3 parameter-gradient cosine-kernel logdet", "ECoM3"),
+    MetricSpec("ecom3_gf_logdet", "higher", "ECoM3 feature-map-gradient cosine-kernel logdet", "ECoM3"),
 ]
 
 

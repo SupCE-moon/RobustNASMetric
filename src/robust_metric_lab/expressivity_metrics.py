@@ -1,0 +1,300 @@
+"""ECoM3 zero-cost expressivity metrics (Zhang et al., 2025).
+
+Implements the seven metrics described in the ECoM3 paper:
+
+* ``ecom3_ntk_cond``: condition number of the NTK matrix built from
+  per-sample parameter gradients (lower is better).
+* ``ecom3_lr_count``: number of distinct ReLU activation patterns observed
+  in the input batch (sampling estimate of the number of linear regions).
+* ``ecom3_relu_logdet``: log determinant of the Hamming-distance kernel of
+  the multi-dimensional binary codes (lower distance -> more distinct codes).
+* ``ecom3_jacob_cov``: Jacobian covariance score from per-sample input
+  gradients.
+* ``ecom3_fm_logdet``: log determinant of the cosine kernel of concatenated
+  feature maps.
+* ``ecom3_gp_logdet``: log determinant of the cosine kernel of per-sample
+  parameter gradients.
+* ``ecom3_gf_logdet``: log determinant of the cosine kernel of per-sample
+  feature-map gradients.
+
+The implementation follows the paper's definitions on a single batch of
+clean inputs.  It does not perturb the inputs and it never updates the model
+parameters (all gradients are only used for the metrics).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Callable, Iterable
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+
+ECOM3_METRIC_NAMES = (
+    "ecom3_ntk_cond",
+    "ecom3_lr_count",
+    "ecom3_relu_logdet",
+    "ecom3_jacob_cov",
+    "ecom3_fm_logdet",
+    "ecom3_gp_logdet",
+    "ecom3_gf_logdet",
+)
+
+
+@dataclass(frozen=True)
+class Ecom3MetricResult:
+    ntk_cond: float
+    lr_count: float
+    relu_logdet: float
+    jacob_cov: float
+    fm_logdet: float
+    gp_logdet: float
+    gf_logdet: float
+    num_samples: int
+    num_relu_units: int
+    num_feature_maps: int
+    num_conv_outputs: int
+
+    def to_metric_map(self) -> dict[str, float]:
+        return {
+            "ecom3_ntk_cond": float(self.ntk_cond),
+            "ecom3_lr_count": float(self.lr_count),
+            "ecom3_relu_logdet": float(self.relu_logdet),
+            "ecom3_jacob_cov": float(self.jacob_cov),
+            "ecom3_fm_logdet": float(self.fm_logdet),
+            "ecom3_gp_logdet": float(self.gp_logdet),
+            "ecom3_gf_logdet": float(self.gf_logdet),
+        }
+
+
+def _forward_outputs(
+    model: nn.Module,
+    inputs: torch.Tensor,
+    predicate: Callable[[nn.Module, torch.Tensor], bool],
+) -> list[torch.Tensor]:
+    """Run one forward pass and return the selected module outputs."""
+    outputs: list[torch.Tensor] = []
+    handles: list[torch.utils.hooks.RemovableHandle] = []
+
+    def make_hook(module: nn.Module):
+        def hook(_module, _inputs, output):
+            if torch.is_tensor(output) and predicate(module, output):
+                outputs.append(output.detach())
+
+        return hook
+
+    for module in model.modules():
+        handles.append(module.register_forward_hook(make_hook(module)))
+    try:
+        model.eval()
+        with torch.no_grad():
+            model(inputs)
+    finally:
+        for handle in handles:
+            handle.remove()
+    return outputs
+
+
+def _relu_patterns(model: nn.Module, inputs: torch.Tensor) -> torch.Tensor:
+    outputs = _forward_outputs(
+        model,
+        inputs,
+        lambda module, output: isinstance(module, nn.ReLU) and output.ndim >= 2,
+    )
+    if not outputs:
+        return torch.zeros((inputs.shape[0], 0), dtype=torch.uint8)
+    activations = torch.cat([output.flatten(1) for output in outputs], dim=1)
+    return (activations > 0).to(torch.uint8)
+
+
+def _conv_feature_map(model: nn.Module, inputs: torch.Tensor) -> torch.Tensor:
+    outputs = _forward_outputs(
+        model,
+        inputs,
+        lambda module, output: isinstance(module, nn.Conv2d) and output.ndim == 4,
+    )
+    if not outputs:
+        return torch.empty((inputs.shape[0], 0))
+    return torch.cat([output.flatten(1) for output in outputs], dim=1)
+
+
+def _hamming_distance_matrix(patterns: torch.Tensor) -> torch.Tensor:
+    values = patterns.to(torch.float64)
+    sums = values.sum(dim=1)
+    distances = sums[:, None] + sums[None, :] - 2.0 * (values @ values.T)
+    distances = distances.clamp(min=0.0)
+    distances.fill_diagonal_(0.0)
+    return distances
+
+
+def _stable_logdet(matrix: torch.Tensor) -> float:
+    """log|det(matrix)| with a tiny diagonal jitter for near-singular inputs."""
+    n = matrix.shape[0]
+    eye = torch.eye(n, dtype=torch.float64, device=matrix.device)
+    scale = float(matrix.abs().max()) if matrix.numel() else 1.0
+    base = max(scale, 1.0)
+    for exponent in (-12, -10, -8, -6, -4, -2):
+        candidate = matrix + eye * (10.0**exponent) * base
+        sign, logabsdet = torch.linalg.slogdet(candidate)
+        if sign != 0 and torch.isfinite(logabsdet):
+            return float(logabsdet)
+    return float("nan")
+
+
+def _cosine_logdet(vectors: torch.Tensor) -> float:
+    if vectors.ndim != 2 or vectors.shape[1] == 0:
+        return float("nan")
+    values = vectors.to(torch.float64)
+    norms = values.norm(dim=1, keepdim=True).clamp_min(1e-12)
+    unit = values / norms
+    kernel = unit @ unit.T
+    kernel = 0.5 * (kernel + kernel.T)
+    return _stable_logdet(kernel)
+
+
+def _relu_logdet(patterns: torch.Tensor) -> float:
+    if patterns.shape[1] == 0:
+        return float("nan")
+    return _stable_logdet(_hamming_distance_matrix(patterns))
+
+
+def _ntk_condition_number(parameter_gradients: torch.Tensor) -> float:
+    values = parameter_gradients.to(torch.float64)
+    kernel = values @ values.T
+    kernel = 0.5 * (kernel + kernel.T)
+    eigenvalues = torch.linalg.eigvalsh(kernel)
+    largest = float(eigenvalues[-1].clamp_min(0.0))
+    smallest = float(eigenvalues[0].clamp_min(0.0))
+    if largest <= 0:
+        return float("nan")
+    # Numerical floor: a rank-deficient kernel has infinite condition number;
+    # clamp so the value stays finite and usable in rankings.
+    floor = max(1e-12 * largest, 1e-30)
+    return largest / max(smallest, floor)
+
+
+def _jacob_cov(input_gradients: torch.Tensor, epsilon: float = 1e-6) -> float:
+    values = input_gradients.to(torch.float64)
+    centered = values - values.mean(dim=0, keepdim=True)
+    norms = centered.norm(dim=1, keepdim=True).clamp_min(1e-12)
+    unit = centered / norms
+    kernel = unit @ unit.T
+    kernel = 0.5 * (kernel + kernel.T)
+    eigenvalues = torch.linalg.eigvalsh(kernel).clamp_min(0.0)
+    shifted = eigenvalues + epsilon
+    score = -(torch.log(shifted) + 1.0 / shifted).sum()
+    return float(score)
+
+
+def _per_sample_gradients(
+    model: nn.Module,
+    inputs: torch.Tensor,
+    labels: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Return (parameter grads, input grads, concatenated conv-output grads)."""
+    parameters = [parameter for parameter in model.parameters() if parameter.requires_grad]
+    if not parameters:
+        raise ValueError("model has no trainable parameters")
+
+    captured: list[torch.Tensor] = []
+    handles: list[torch.utils.hooks.RemovableHandle] = []
+
+    def hook(_module, _inputs, output):
+        if torch.is_tensor(output) and output.ndim == 4 and output.requires_grad:
+            output.retain_grad()
+            captured.append(output)
+
+    for module in model.modules():
+        if isinstance(module, nn.Conv2d):
+            handles.append(module.register_forward_hook(hook))
+
+    parameter_rows: list[torch.Tensor] = []
+    input_rows: list[torch.Tensor] = []
+    feature_rows: list[torch.Tensor] = []
+    model.eval()
+    try:
+        for index in range(inputs.shape[0]):
+            captured.clear()
+            model.zero_grad(set_to_none=True)
+            sample = inputs[index : index + 1].detach().clone().requires_grad_(True)
+            logits = model(sample)
+            loss = F.cross_entropy(logits, labels[index : index + 1])
+            loss.backward()
+
+            parameter_grad = torch.cat(
+                [
+                    (
+                        parameter.grad.detach().flatten()
+                        if parameter.grad is not None
+                        else torch.zeros(parameter.numel(), device=parameter.device)
+                    )
+                    for parameter in parameters
+                ]
+            )
+            parameter_rows.append(parameter_grad)
+
+            if sample.grad is None:
+                input_rows.append(torch.zeros(sample.numel(), device=sample.device))
+            else:
+                input_rows.append(sample.grad.detach().flatten())
+
+            feature_grad = torch.cat(
+                [
+                    (
+                        tensor.grad.detach().flatten()
+                        if tensor.grad is not None
+                        else torch.zeros(tensor.numel(), device=tensor.device)
+                    )
+                    for tensor in captured
+                ]
+            ) if captured else torch.zeros(0, device=inputs.device)
+            feature_rows.append(feature_grad)
+    finally:
+        for handle in handles:
+            handle.remove()
+
+    parameter_matrix = torch.stack(parameter_rows, dim=0)
+    input_matrix = torch.stack(input_rows, dim=0)
+    feature_matrix = torch.stack(feature_rows, dim=0)
+    return parameter_matrix, input_matrix, feature_matrix
+
+
+def compute_ecom3_metrics(
+    model: nn.Module,
+    inputs: torch.Tensor,
+    labels: torch.Tensor,
+) -> Ecom3MetricResult:
+    """Compute the seven ECoM3 metrics on one batch of clean inputs."""
+    model.eval()
+    patterns = _relu_patterns(model, inputs)
+    feature_map = _conv_feature_map(model, inputs)
+    parameter_grads, input_grads, feature_grads = _per_sample_gradients(
+        model, inputs, labels
+    )
+
+    lr_count = float(torch.unique(patterns, dim=0).shape[0])
+    relu_logdet = _relu_logdet(patterns)
+    fm_logdet = _cosine_logdet(feature_map)
+    gp_logdet = _cosine_logdet(parameter_grads)
+    gf_logdet = _cosine_logdet(feature_grads)
+    ntk_cond = _ntk_condition_number(parameter_grads)
+    jacob_cov = _jacob_cov(input_grads)
+
+    value = Ecom3MetricResult(
+        ntk_cond=ntk_cond,
+        lr_count=lr_count,
+        relu_logdet=relu_logdet,
+        jacob_cov=jacob_cov,
+        fm_logdet=fm_logdet,
+        gp_logdet=gp_logdet,
+        gf_logdet=gf_logdet,
+        num_samples=int(inputs.shape[0]),
+        num_relu_units=int(patterns.shape[1]),
+        num_feature_maps=int(feature_map.shape[1]),
+        num_conv_outputs=int(feature_grads.shape[1]),
+    )
+    del parameter_grads, input_grads, feature_grads
+    return value
