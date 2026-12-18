@@ -1,0 +1,16 @@
+left,right,metric_name,n,rho,p
+darts_e0,darts_e10,feature_adv_excess_discriminative,100,0.291053105310531,0.0033052821369172264
+darts_e0,darts_e10,feature_adv_excess_gap_cka,100,-0.078019801980198,0.4403714430889072
+darts_e0,darts_e10,feature_adv_excess_gap_margin,100,-0.005604560456045605,0.9558664809571158
+darts_e0,darts_e10,feature_adv_excess_gap_probe,100,-0.10327578868199458,0.30653921687804064
+darts_e0,darts_e10,feature_adv_excess_rel_margin,100,0.09618961896189619,0.3410905927020721
+darts_e0,darts_e100,feature_adv_excess_discriminative,100,0.2399159915991599,0.016206919882301624
+darts_e0,darts_e100,feature_adv_excess_gap_cka,100,-0.005208520852085207,0.958982314258355
+darts_e0,darts_e100,feature_adv_excess_gap_margin,100,-0.03955595559555954,0.6959898879128354
+darts_e0,darts_e100,feature_adv_excess_gap_probe,100,0.18515284190088543,0.06514959034660188
+darts_e0,darts_e100,feature_adv_excess_rel_margin,100,0.22175817581758175,0.026596649244665777
+darts_e10,darts_e100,feature_adv_excess_discriminative,100,0.491977197719772,2.0100644266935837e-07
+darts_e10,darts_e100,feature_adv_excess_gap_cka,100,0.25291329132913287,0.011124840820788575
+darts_e10,darts_e100,feature_adv_excess_gap_margin,100,0.08080408040804078,0.4241803905709204
+darts_e10,darts_e100,feature_adv_excess_gap_probe,100,-0.00022172885623907625,0.998253103802091
+darts_e10,darts_e100,feature_adv_excess_rel_margin,100,0.3505790579057905,0.00034901652080224856
