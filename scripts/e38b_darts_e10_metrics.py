@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -61,11 +62,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _is_finite_value(value: object) -> bool:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(parsed)
+
+
 def load_rows(path: Path) -> dict[tuple[str, str], dict[str, object]]:
     """Return the (arch_id, metric_name) pairs that already succeeded.
 
-    Failed rows are deliberately excluded so a retry re-attempts them instead
-    of silently keeping the failure.
+    Failed rows and ``ok`` rows carrying NaN/blank values are deliberately
+    excluded so a retry re-attempts them instead of silently keeping the
+    failure.
     """
     if not path.exists():
         return {}
@@ -73,7 +83,7 @@ def load_rows(path: Path) -> dict[tuple[str, str], dict[str, object]]:
         return {
             (row["arch_id"], row["metric_name"]): row
             for row in csv.DictReader(handle)
-            if row.get("status") == "ok"
+            if row.get("status") == "ok" and _is_finite_value(row.get("value"))
         }
 
 
