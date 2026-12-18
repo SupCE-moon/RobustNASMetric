@@ -324,6 +324,8 @@ class _DefaultMetricComputer:
         self._geometry: Mapping[str, object] | None = None
         self._trnas: Mapping[str, object] | None = None
         self._ecom3: Mapping[str, object] | None = None
+        self._e37: Mapping[str, float] | None = None
+        self._importance: float | None = None
 
     def _inputs(self):
         if isinstance(self.samples, Mapping):
@@ -343,6 +345,31 @@ class _DefaultMetricComputer:
                 model, clean, labels, "fgsm", EPSILON, pgd_steps=1
             )
         return self._adversarial
+
+    def _e37_values(self, model) -> Mapping[str, float]:
+        import torch
+
+        from .e37_layer_diagnostic import leaf_call_trace
+        from .e37_metrics import compute_e37_per_sample
+        from .metrics import _anchor_indices
+
+        clean, _labels = self._inputs()
+        adv = self._adv(model)
+        with torch.no_grad():
+            clean_features, clean_trace = leaf_call_trace(model, clean)
+            adv_features, adv_trace = leaf_call_trace(model, adv)
+        if clean_trace != adv_trace:
+            raise ValueError("E37 clean/adv leaf trace mismatch")
+        indices = tuple(
+            _anchor_indices(
+                min(len(clean_features), len(adv_features)),
+                max_layers=4,
+            )
+        )
+        if len(indices) < 2:
+            raise ValueError("E37 metrics require at least two anchors")
+        values = compute_e37_per_sample(clean_features, adv_features, indices)
+        return {name: float(values[name].mean().item()) for name in values}
 
     def __call__(self, metric: str, model: object, _samples: object, _item: BenchmarkManifestItem) -> float:
         if metric == "racl_arch_lipschitz_log_upper":
@@ -412,6 +439,29 @@ class _DefaultMetricComputer:
                     f"registered metric has no ECoM3 dispatch: {metric}"
                 )
             return float(self._ecom3[metric])
+
+        from .e37_metrics import E37_METRIC_NAMES
+
+        if metric in E37_METRIC_NAMES:
+            if self._e37 is None:
+                self._e37 = self._e37_values(model)
+            return self._e37[metric]
+
+        if metric == "perturbation_capacity_importance_delta":
+            if self._importance is None:
+                from .importance_batched import compute_importance_metric_batched
+
+                clean, labels = self._inputs()
+                self._importance = float(
+                    compute_importance_metric_batched(
+                        model,
+                        clean,
+                        labels,
+                        epsilon=EPSILON,
+                        batch_size=64,
+                    )
+                )
+            return self._importance
 
         from .metrics import GEOMETRY_METRIC_FIELDS
 

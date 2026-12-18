@@ -144,8 +144,9 @@ def train_one_epoch(
         natural = F.cross_entropy(clean_logits, y)
         robust = F.kl_div(
             F.log_softmax(adv_logits, dim=1),
-            F.softmax(clean_logits, dim=1),
+            F.log_softmax(clean_logits, dim=1),
             reduction="batchmean",
+            log_target=True,
         )
         loss = natural + beta * robust
         loss.backward()
