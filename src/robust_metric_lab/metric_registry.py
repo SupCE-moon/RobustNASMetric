@@ -146,6 +146,12 @@ METRIC_SPECS = [
     MetricSpec("exp_layerwise_relu_diversity", "higher", "Ours (layerwise ReLU pattern diversity)", "Ours"),
     MetricSpec("exp_logit_margin", "higher", "Ours (normalised logit margin)", "Ours"),
     MetricSpec("exp_input_gradient_class_margin", "higher", "Ours (input-gradient class consistency margin)", "Ours"),
+    # E43: adversarial-excess drift normalised by / combined with expressivity
+    MetricSpec("feature_adv_excess_rel_margin", "lower", "Ours E43 (adv-excess drift relative to clean class-centroid capacity)", "Ours"),
+    MetricSpec("feature_adv_excess_gap_margin", "lower", "Ours E43 (adv minus random nearest-class-margin degradation)", "Ours"),
+    MetricSpec("feature_adv_excess_gap_probe", "lower", "Ours E43 (adv minus random linear-probe degradation)", "Ours"),
+    MetricSpec("feature_adv_excess_gap_cka", "lower", "Ours E43 (adv minus random label-CKA degradation)", "Ours"),
+    MetricSpec("feature_adv_excess_discriminative", "lower", "Ours E43 (adv-excess drift inside clean discriminative subspace)", "Ours"),
 ]
 
 
