@@ -137,6 +137,15 @@ METRIC_SPECS = [
     MetricSpec("ecom3_fm_logdet", "higher", "ECoM3 feature-map cosine-kernel logdet", "ECoM3"),
     MetricSpec("ecom3_gp_logdet", "higher", "ECoM3 parameter-gradient cosine-kernel logdet", "ECoM3"),
     MetricSpec("ecom3_gf_logdet", "higher", "ECoM3 feature-map-gradient cosine-kernel logdet", "ECoM3"),
+    # Expanded expressivity / trainability probes (project-designed)
+    MetricSpec("exp_label_cka", "higher", "Ours (label-aware feature CKA)", "Ours"),
+    MetricSpec("exp_linear_probe_loo", "higher", "Ours (leave-one-out linear probe accuracy)", "Ours"),
+    MetricSpec("exp_fisher_ratio", "higher", "Ours (class Fisher separation ratio)", "Ours"),
+    MetricSpec("exp_nearest_class_margin", "higher", "Ours (nearest-class cosine margin)", "Ours"),
+    MetricSpec("exp_layerwise_feature_diversity", "higher", "Ours (layerwise feature diversity)", "Ours"),
+    MetricSpec("exp_layerwise_relu_diversity", "higher", "Ours (layerwise ReLU pattern diversity)", "Ours"),
+    MetricSpec("exp_logit_margin", "higher", "Ours (normalised logit margin)", "Ours"),
+    MetricSpec("exp_input_gradient_class_margin", "higher", "Ours (input-gradient class consistency margin)", "Ours"),
 ]
 
 

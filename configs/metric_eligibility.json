@@ -1385,5 +1385,53 @@
       "darts_e100"
     ],
     "reason": "ECoM3 feature-map-gradient cosine-kernel logdet is architecture-defined and implementable in all three spaces."
+  },
+  {
+    "metric_name": "exp_label_cka",
+    "eligibility": "cross_space",
+    "supported_settings": ["rb40_mature", "nb201_e0", "nb201_e5", "nb201_e10", "nb201_e25", "nb201_e50", "darts_e0", "darts_e100"],
+    "reason": "Label-aware CKA of clean feature representations is architecture/input-defined in all three spaces."
+  },
+  {
+    "metric_name": "exp_linear_probe_loo",
+    "eligibility": "cross_space",
+    "supported_settings": ["rb40_mature", "nb201_e0", "nb201_e5", "nb201_e10", "nb201_e25", "nb201_e50", "darts_e0", "darts_e100"],
+    "reason": "Leave-one-out cosine-kernel linear probe accuracy uses clean features and labels in all three spaces."
+  },
+  {
+    "metric_name": "exp_fisher_ratio",
+    "eligibility": "cross_space",
+    "supported_settings": ["rb40_mature", "nb201_e0", "nb201_e5", "nb201_e10", "nb201_e25", "nb201_e50", "darts_e0", "darts_e100"],
+    "reason": "Class Fisher separation ratio is computed from clean layerwise features in all three spaces."
+  },
+  {
+    "metric_name": "exp_nearest_class_margin",
+    "eligibility": "cross_space",
+    "supported_settings": ["rb40_mature", "nb201_e0", "nb201_e5", "nb201_e10", "nb201_e25", "nb201_e50", "darts_e0", "darts_e100"],
+    "reason": "Nearest-class cosine margin is computed from clean layerwise features in all three spaces."
+  },
+  {
+    "metric_name": "exp_layerwise_feature_diversity",
+    "eligibility": "cross_space",
+    "supported_settings": ["rb40_mature", "nb201_e0", "nb201_e5", "nb201_e10", "nb201_e25", "nb201_e50", "darts_e0", "darts_e100"],
+    "reason": "Layerwise clean feature diversity is architecture/input-defined in all three spaces."
+  },
+  {
+    "metric_name": "exp_layerwise_relu_diversity",
+    "eligibility": "cross_space",
+    "supported_settings": ["rb40_mature", "nb201_e0", "nb201_e5", "nb201_e10", "nb201_e25", "nb201_e50", "darts_e0", "darts_e100"],
+    "reason": "Layerwise ReLU pattern diversity is architecture/input-defined in all three spaces."
+  },
+  {
+    "metric_name": "exp_logit_margin",
+    "eligibility": "cross_space",
+    "supported_settings": ["rb40_mature", "nb201_e0", "nb201_e5", "nb201_e10", "nb201_e25", "nb201_e50", "darts_e0", "darts_e100"],
+    "reason": "Normalised logit margin is computed from clean outputs in all three spaces."
+  },
+  {
+    "metric_name": "exp_input_gradient_class_margin",
+    "eligibility": "cross_space",
+    "supported_settings": ["rb40_mature", "nb201_e0", "nb201_e5", "nb201_e10", "nb201_e25", "nb201_e50", "darts_e0", "darts_e100"],
+    "reason": "Input-gradient class consistency margin is computed from clean inputs and labels in all three spaces."
   }
 ]

@@ -324,6 +324,7 @@ class _DefaultMetricComputer:
         self._geometry: Mapping[str, object] | None = None
         self._trnas: Mapping[str, object] | None = None
         self._ecom3: Mapping[str, object] | None = None
+        self._expanded_expressivity: Mapping[str, object] | None = None
         self._e37: Mapping[str, float] | None = None
         self._importance: float | None = None
 
@@ -439,6 +440,23 @@ class _DefaultMetricComputer:
                     f"registered metric has no ECoM3 dispatch: {metric}"
                 )
             return float(self._ecom3[metric])
+
+        if metric.startswith("exp_"):
+            if self._expanded_expressivity is None:
+                from .expanded_expressivity_metrics import (
+                    compute_expanded_expressivity_metrics,
+                )
+
+                clean, labels = self._inputs()
+                self._expanded_expressivity = (
+                    compute_expanded_expressivity_metrics(model, clean, labels)
+                    .to_metric_map()
+                )
+            if metric not in self._expanded_expressivity:
+                raise NotImplementedError(
+                    f"registered metric has no expanded-expressivity dispatch: {metric}"
+                )
+            return float(self._expanded_expressivity[metric])
 
         from .e37_metrics import E37_METRIC_NAMES
 
