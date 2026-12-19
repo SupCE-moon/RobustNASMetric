@@ -1,0 +1,16 @@
+left,right,metric_name,n,rho,p
+darts_e0,darts_e10,expv5_pattern_layer_bit_entropy,100,-0.18897089708970893,0.05970667735924958
+darts_e0,darts_e10,expv5_pattern_layer_centroid_margin,100,-0.2529372937293729,0.01111692343198675
+darts_e0,darts_e10,expv5_pattern_layer_class_r2,100,0.30267026702670263,0.002207610672839663
+darts_e0,darts_e10,expv5_pattern_layer_knn_margin,100,-0.10395439543954395,0.30335467161990487
+darts_e0,darts_e10,expv5_pattern_layer_rank_pr,100,-0.15117911791179117,0.13324487075303268
+darts_e0,darts_e100,expv5_pattern_layer_bit_entropy,100,-0.36435643564356435,0.00019399332961798725
+darts_e0,darts_e100,expv5_pattern_layer_centroid_margin,100,-0.48429642964296427,3.303982658632041e-07
+darts_e0,darts_e100,expv5_pattern_layer_class_r2,100,0.3333333333333333,0.0007017617707197113
+darts_e0,darts_e100,expv5_pattern_layer_knn_margin,100,-0.009372937293729372,0.9262586973529329
+darts_e0,darts_e100,expv5_pattern_layer_rank_pr,100,-0.31158715871587156,0.0016014302059365456
+darts_e10,darts_e100,expv5_pattern_layer_bit_entropy,100,0.7054785478547854,2.5098740442110333e-16
+darts_e10,darts_e100,expv5_pattern_layer_centroid_margin,100,0.813045304530453,9.332787451002865e-25
+darts_e10,darts_e100,expv5_pattern_layer_class_r2,100,0.7456345634563455,5.655225374082139e-19
+darts_e10,darts_e100,expv5_pattern_layer_knn_margin,100,0.13969396939693968,0.16569077497149431
+darts_e10,darts_e100,expv5_pattern_layer_rank_pr,100,0.7476627662766275,4.033299320873496e-19
