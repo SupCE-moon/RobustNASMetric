@@ -152,6 +152,14 @@ METRIC_SPECS = [
     MetricSpec("feature_adv_excess_gap_probe", "lower", "Ours E43 (adv minus random linear-probe degradation)", "Ours"),
     MetricSpec("feature_adv_excess_gap_cka", "lower", "Ours E43 (adv minus random label-CKA degradation)", "Ours"),
     MetricSpec("feature_adv_excess_discriminative", "lower", "Ours E43 (adv-excess drift inside clean discriminative subspace)", "Ours"),
+    # E44: second-generation expressivity probes (project-designed)
+    MetricSpec("expv2_relu_kernel_logdet", "higher", "Ours E44 (normalised ReLU Hamming-kernel logdet)", "Ours"),
+    MetricSpec("expv2_relu_layer_logdet", "higher", "Ours E44 (layerwise normalised ReLU Hamming-kernel logdet)", "Ours"),
+    MetricSpec("expv2_relu_effective_rank", "higher", "Ours E44 (effective rank of mean ReLU pattern kernel)", "Ours"),
+    MetricSpec("expv2_relu_entropy", "higher", "Ours E44 (mean per-unit ReLU activation entropy)", "Ours"),
+    MetricSpec("expv2_relu_label_cka", "higher", "Ours E44 (CKA between ReLU pattern kernel and labels)", "Ours"),
+    MetricSpec("expv2_probe_margin", "higher", "Ours E44 (LOO linear-probe normalised margin)", "Ours"),
+    MetricSpec("expv2_logit_margin_tail", "higher", "Ours E44 (worst-quartile logit margin)", "Ours"),
 ]
 
 
