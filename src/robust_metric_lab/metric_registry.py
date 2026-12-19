@@ -160,6 +160,14 @@ METRIC_SPECS = [
     MetricSpec("expv2_relu_label_cka", "higher", "Ours E44 (CKA between ReLU pattern kernel and labels)", "Ours"),
     MetricSpec("expv2_probe_margin", "higher", "Ours E44 (LOO linear-probe normalised margin)", "Ours"),
     MetricSpec("expv2_logit_margin_tail", "higher", "Ours E44 (worst-quartile logit margin)", "Ours"),
+    # E45: third-generation ReLU-pattern kernel probes (project-designed)
+    MetricSpec("expv3_relu_sim_logdet", "higher", "Ours E45 (concatenated ReLU normalized-Hamming similarity logdet)", "Ours"),
+    MetricSpec("expv3_relu_rbf_logdet", "higher", "Ours E45 (concatenated ReLU RBF-Hamming kernel logdet)", "Ours"),
+    MetricSpec("expv3_relu_cosine_logdet", "higher", "Ours E45 (concatenated ReLU binary cosine-kernel logdet)", "Ours"),
+    MetricSpec("expv3_relu_raw_logdet_norm", "higher", "Ours E45 (ECoM3-style raw Hamming logdet divided by width)", "Ours"),
+    MetricSpec("expv3_relu_sim_erank", "higher", "Ours E45 (effective rank of concatenated ReLU similarity kernel)", "Ours"),
+    MetricSpec("expv3_relu_mean_distance", "higher", "Ours E45 (mean off-diagonal normalized Hamming distance)", "Ours"),
+    MetricSpec("expv3_relu_active_fraction", "higher", "Ours E45 (mean active fraction of ReLU entries)", "Ours"),
 ]
 
 
