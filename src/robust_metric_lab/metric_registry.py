@@ -180,6 +180,17 @@ METRIC_SPECS = [
     MetricSpec("expv5_pattern_layer_class_r2", "higher", "Ours E47 (layer-balanced class-explained variance R2 of binary activation patterns)", "Ours"),
     MetricSpec("expv5_pattern_layer_bit_entropy", "higher", "Ours E47 (layer-balanced mean per-bit binary activation entropy)", "Ours"),
     MetricSpec("expv5_pattern_layer_rank_pr", "higher", "Ours E47 (layer-balanced participation-ratio effective rank of centered pattern singular values)", "Ours"),
+    # E48: sixth-generation layer-balanced pattern geometry and activation stability (self-designed)
+    MetricSpec("expv6_pattern_layer_silhouette", "higher", "Ours E48 (layer-balanced silhouette of binary activation patterns in normalised Hamming distance space)", "Ours"),
+    MetricSpec("expv6_pattern_layer_centroid_ratio", "higher", "Ours E48 (layer-balanced normalised class-centroid margin ratio in binary activation-pattern space)", "Ours"),
+    MetricSpec("expv6_pattern_layer_knn_purity", "higher", "Ours E48 (layer-balanced 5-NN label purity of binary activation patterns)", "Ours"),
+    MetricSpec("expv6_pattern_layer_stable_rank", "higher", "Ours E48 (layer-balanced stable rank of the centred binary-activation Gram matrix)", "Ours"),
+    MetricSpec("expv6_pattern_layer_spectral_entropy_ratio", "higher", "Ours E48 (layer-balanced normalised spectral entropy of the centred binary-activation Gram matrix)", "Ours"),
+    MetricSpec("expv6_pattern_layer_raw_logdet_norm_signed", "higher", "Ours E48 (per-layer signed Hamming logdet/width, E46 decomposition adapted from ECoM3)", "Ours (adapted from ECoM3)"),
+    MetricSpec("expv6_pattern_layer_rank_pr_q25", "higher", "Ours E48 (lower-quartile participation-ratio effective rank across activation layers)", "Ours"),
+    MetricSpec("expv6_pattern_layer_knn_margin_q25", "higher", "Ours E48 (layer-averaged lower-quartile nearest-neighbour Hamming margin)", "Ours"),
+    MetricSpec("expv6_pattern_layer_noise_stability", "higher", "Ours E48 (mean binary activation-pattern retention under fixed random Linf input perturbation)", "Ours"),
+    MetricSpec("expv6_pattern_layer_adv_stability", "higher", "Ours E48 (mean binary activation-pattern retention under FGSM Linf input perturbation)", "Ours"),
 ]
 
 
