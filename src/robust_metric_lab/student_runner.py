@@ -328,6 +328,7 @@ class _DefaultMetricComputer:
         self._expanded_expressivity_v2: Mapping[str, object] | None = None
         self._expanded_expressivity_v3: Mapping[str, object] | None = None
         self._expanded_expressivity_v4: Mapping[str, object] | None = None
+        self._expanded_expressivity_v5: Mapping[str, object] | None = None
         self._e37: Mapping[str, float] | None = None
         self._importance: float | None = None
 
@@ -511,6 +512,23 @@ class _DefaultMetricComputer:
                     f"registered metric has no expanded-expressivity-v4 dispatch: {metric}"
                 )
             return float(self._expanded_expressivity_v4[metric])
+
+        if metric.startswith("expv5_"):
+            if self._expanded_expressivity_v5 is None:
+                from .expanded_expressivity_v5_metrics import (
+                    compute_expanded_expressivity_v5_metrics,
+                )
+
+                clean, labels = self._inputs()
+                self._expanded_expressivity_v5 = (
+                    compute_expanded_expressivity_v5_metrics(model, clean, labels)
+                    .to_metric_map()
+                )
+            if metric not in self._expanded_expressivity_v5:
+                raise NotImplementedError(
+                    f"registered metric has no expanded-expressivity-v5 dispatch: {metric}"
+                )
+            return float(self._expanded_expressivity_v5[metric])
 
         from .e37_metrics import E37_METRIC_NAMES
 

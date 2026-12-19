@@ -174,6 +174,12 @@ METRIC_SPECS = [
     MetricSpec("expv4_actbin_rbf_logdet", "higher", "Ours E46 (activation binary RBF-Hamming kernel logdet)", "Ours"),
     MetricSpec("expv4_actbin_erank", "higher", "Ours E46 (effective rank of activation similarity kernel)", "Ours"),
     MetricSpec("expv4_actbin_mean_distance", "higher", "Ours E46 (mean normalized Hamming distance over activation patterns)", "Ours"),
+    # E47: fifth-generation layer-balanced activation-pattern geometry (self-designed)
+    MetricSpec("expv5_pattern_layer_centroid_margin", "higher", "Ours E47 (layer-balanced class-centroid margin in binary activation-pattern space)", "Ours"),
+    MetricSpec("expv5_pattern_layer_knn_margin", "higher", "Ours E47 (layer-balanced nearest-same-class vs nearest-other-class normalized Hamming margin)", "Ours"),
+    MetricSpec("expv5_pattern_layer_class_r2", "higher", "Ours E47 (layer-balanced class-explained variance R2 of binary activation patterns)", "Ours"),
+    MetricSpec("expv5_pattern_layer_bit_entropy", "higher", "Ours E47 (layer-balanced mean per-bit binary activation entropy)", "Ours"),
+    MetricSpec("expv5_pattern_layer_rank_pr", "higher", "Ours E47 (layer-balanced participation-ratio effective rank of centered pattern singular values)", "Ours"),
 ]
 
 
