@@ -168,12 +168,12 @@ METRIC_SPECS = [
     MetricSpec("expv3_relu_sim_erank", "higher", "Ours E45 (effective rank of concatenated ReLU similarity kernel)", "Ours"),
     MetricSpec("expv3_relu_mean_distance", "higher", "Ours E45 (mean off-diagonal normalized Hamming distance)", "Ours"),
     MetricSpec("expv3_relu_active_fraction", "higher", "Ours E45 (mean active fraction of ReLU entries)", "Ours"),
-    # E46: fourth-generation generic activation-pattern probes (project-designed, non-ReLU capable)
-    MetricSpec("expv4_actbin_raw_logdet_norm_signed", "higher", "Ours E46 (signed -raw Hamming logdet/width over captured activation patterns)", "Ours"),
-    MetricSpec("expv4_actbin_sim_logdet", "higher", "Ours E46 (activation binary normalized-Hamming similarity kernel logdet)", "Ours"),
-    MetricSpec("expv4_actbin_rbf_logdet", "higher", "Ours E46 (activation binary RBF-Hamming kernel logdet)", "Ours"),
-    MetricSpec("expv4_actbin_erank", "higher", "Ours E46 (effective rank of activation similarity kernel)", "Ours"),
-    MetricSpec("expv4_actbin_mean_distance", "higher", "Ours E46 (mean normalized Hamming distance over activation patterns)", "Ours"),
+    # E46: fourth-generation generic activation-pattern probes (adapted/extended from ECoM3-style pattern kernels)
+    MetricSpec("expv4_actbin_raw_logdet_norm_signed", "higher", "E46 adapted from ECoM3 (signed -raw Hamming logdet/width over captured activation patterns)", "Ours (adapted from ECoM3)"),
+    MetricSpec("expv4_actbin_sim_logdet", "higher", "E46 adapted from ECoM3 (activation binary normalized-Hamming similarity kernel logdet)", "Ours (adapted from ECoM3)"),
+    MetricSpec("expv4_actbin_rbf_logdet", "higher", "E46 adapted from ECoM3 (activation binary RBF-Hamming kernel logdet)", "Ours (adapted from ECoM3)"),
+    MetricSpec("expv4_actbin_erank", "higher", "E46 adapted from ECoM3 (effective rank of activation similarity kernel)", "Ours (adapted from ECoM3)"),
+    MetricSpec("expv4_actbin_mean_distance", "higher", "E46 adapted from ECoM3 (mean normalized Hamming distance over activation patterns)", "Ours (adapted from ECoM3)"),
     # E47: fifth-generation layer-balanced activation-pattern geometry (self-designed)
     MetricSpec("expv5_pattern_layer_centroid_margin", "higher", "Ours E47 (layer-balanced class-centroid margin in binary activation-pattern space)", "Ours"),
     MetricSpec("expv5_pattern_layer_knn_margin", "higher", "Ours E47 (layer-balanced nearest-same-class vs nearest-other-class normalized Hamming margin)", "Ours"),
