@@ -331,6 +331,7 @@ class _DefaultMetricComputer:
         self._expanded_expressivity_v5: Mapping[str, object] | None = None
         self._expanded_expressivity_v6: Mapping[str, object] | None = None
         self._robust_expressivity: Mapping[str, object] | None = None
+        self._robust_expressivity_v2: Mapping[str, object] | None = None
         self._e37: Mapping[str, float] | None = None
         self._importance: float | None = None
 
@@ -565,6 +566,23 @@ class _DefaultMetricComputer:
                     f"registered metric has no robust-expressivity dispatch: {metric}"
                 )
             return float(self._robust_expressivity[metric])
+
+        if metric.startswith("expv8_"):
+            if self._robust_expressivity_v2 is None:
+                from .robust_expressivity_v2_metrics import (
+                    compute_robust_expressivity_v2_metrics,
+                )
+
+                clean, labels = self._inputs()
+                self._robust_expressivity_v2 = (
+                    compute_robust_expressivity_v2_metrics(model, clean, labels)
+                    .to_metric_map()
+                )
+            if metric not in self._robust_expressivity_v2:
+                raise NotImplementedError(
+                    f"registered metric has no robust-expressivity-v2 dispatch: {metric}"
+                )
+            return float(self._robust_expressivity_v2[metric])
 
         from .e37_metrics import E37_METRIC_NAMES
 

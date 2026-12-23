@@ -197,6 +197,11 @@ METRIC_SPECS = [
     MetricSpec("expv7_robust_weighted_pattern_margin", "higher", "Ours E49 (pattern class margin weighted by softplus robust standardised logit margin)", "Ours"),
     MetricSpec("expv7_certified_pattern_margin", "higher", "Ours E49 (pattern class margin times log1p first-order certified radius of standardised logit margin)", "Ours"),
     MetricSpec("expv7_robust_weighted_pattern_logdet", "higher", "Ours E49 (per-sample logdet of a robustness-weighted adaptive-width Hamming pattern kernel)", "Ours"),
+    # E50: label-permutation-calibrated expressivity
+    MetricSpec("expv8_pattern_margin_alignment", "higher", "Ours E50 (mean binary-pattern class margin minus its label-permutation null, layer-balanced)", "Ours"),
+    MetricSpec("expv8_pattern_margin_alignment_z", "higher", "Ours E50 (label-permutation-null effect size of the binary-pattern class margin)", "Ours"),
+    MetricSpec("expv8_standardized_margin_alignment", "higher", "Ours E50 (standardised logit margin minus its label-permutation null)", "Ours"),
+    MetricSpec("expv8_standardized_margin_alignment_z", "higher", "Ours E50 (label-permutation-null effect size of the standardised logit margin)", "Ours"),
 ]
 
 
