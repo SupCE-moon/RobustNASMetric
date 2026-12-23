@@ -1,0 +1,16 @@
+left,right,metric_name,n,rho,p
+darts_e0,darts_e10,expv7_certified_pattern_margin,100,0.39938793879387935,3.8495530187678804e-05
+darts_e0,darts_e10,expv7_pattern_class_margin,100,-0.18417041704170414,0.06661343282756264
+darts_e0,darts_e10,expv7_robust_standardized_margin,100,0.11798379837983797,0.24236618420438616
+darts_e0,darts_e10,expv7_robust_weighted_pattern_logdet,100,-0.17219321932193218,0.08669338685434061
+darts_e0,darts_e10,expv7_robust_weighted_pattern_margin,100,-0.011713171317131713,0.9079196067426684
+darts_e0,darts_e100,expv7_certified_pattern_margin,100,0.5996999699969996,4.311683375644131e-11
+darts_e0,darts_e100,expv7_pattern_class_margin,100,-0.36685268526852677,0.00017391246277944256
+darts_e0,darts_e100,expv7_robust_standardized_margin,100,0.1724212421242124,0.08627058905927402
+darts_e0,darts_e100,expv7_robust_weighted_pattern_logdet,100,-0.10393039303930393,0.30346693867288227
+darts_e0,darts_e100,expv7_robust_weighted_pattern_margin,100,-0.24637263726372632,0.013474850644395447
+darts_e10,darts_e100,expv7_certified_pattern_margin,100,0.4584338433843384,1.6153920960494027e-06
+darts_e10,darts_e100,expv7_pattern_class_margin,100,0.8293069306930693,1.6412486824560525e-26
+darts_e10,darts_e100,expv7_robust_standardized_margin,100,0.10975097509750974,0.2770373166920428
+darts_e10,darts_e100,expv7_robust_weighted_pattern_logdet,100,0.3033063306330633,0.0021583363787851034
+darts_e10,darts_e100,expv7_robust_weighted_pattern_margin,100,0.7569276927692767,8.259689535206241e-20
