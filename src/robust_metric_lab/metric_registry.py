@@ -191,6 +191,12 @@ METRIC_SPECS = [
     MetricSpec("expv6_pattern_layer_knn_margin_q25", "higher", "Ours E48 (layer-averaged lower-quartile nearest-neighbour Hamming margin)", "Ours"),
     MetricSpec("expv6_pattern_layer_noise_stability", "higher", "Ours E48 (mean binary activation-pattern retention under fixed random Linf input perturbation)", "Ours"),
     MetricSpec("expv6_pattern_layer_adv_stability", "higher", "Ours E48 (mean binary activation-pattern retention under FGSM Linf input perturbation)", "Ours"),
+    # E49: seventh-generation robust-expressivity coupling
+    MetricSpec("expv7_robust_standardized_margin", "higher", "Ours E49 (standardised logit margin minus epsilon times first-order L_inf sensitivity)", "Ours"),
+    MetricSpec("expv7_pattern_class_margin", "higher", "Ours E49 (mean nearest-other-class normalised Hamming margin of binary activation patterns across layers)", "Ours"),
+    MetricSpec("expv7_robust_weighted_pattern_margin", "higher", "Ours E49 (pattern class margin weighted by softplus robust standardised logit margin)", "Ours"),
+    MetricSpec("expv7_certified_pattern_margin", "higher", "Ours E49 (pattern class margin times log1p first-order certified radius of standardised logit margin)", "Ours"),
+    MetricSpec("expv7_robust_weighted_pattern_logdet", "higher", "Ours E49 (per-sample logdet of a robustness-weighted adaptive-width Hamming pattern kernel)", "Ours"),
 ]
 
 
